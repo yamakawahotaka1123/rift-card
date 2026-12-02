@@ -2,15 +2,19 @@ import { DIVISIONS, THEMES, TIERS, availableThemes } from './data.js';
 import { COST_COLORS, renderTftCard } from './tft-card.js';
 import { BOARD_ROWS, MAX_UNITS, loadTftSet, traitSummary } from './tft-data.js';
 
-const STORAGE_KEY = 'tftcard:v1';
+const STORAGE_KEY = 'tftcard:v2';
 const $ = (sel) => document.querySelector(sel);
 const form = $('#form');
 const canvas = $('#card');
+const MAX_ITEMS = 3;
+
+const emptyUnits = () => Array(MAX_UNITS).fill(null);
 
 const DEFAULT_STATE = {
   name: '', tag: '', level: '', iconUpload: '',
   tier: 'UNRANKED', division: 'IV',
-  units: Array(MAX_UNITS).fill(null),
+  units: emptyUnits(),
+  compLevel: '', compDifficulty: '',
   hours: '', discord: '', x: '', twitch: '', youtube: '', comment: '',
   bgUpload: '', splashUnit: '',
   bgOffX: 0, bgOffY: 0, bgZoom: 1, dim: 0.6,
@@ -18,16 +22,23 @@ const DEFAULT_STATE = {
   showCredit: true,
 };
 
+// A filled slot is always { id, stars (1-3), items (up to 3 item ids) }.
+function normalizeSlot(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'string') return { id: raw, stars: 1, items: [] };
+  return { id: raw.id, stars: Math.min(3, Math.max(1, raw.stars || 1)), items: (raw.items || []).slice(0, MAX_ITEMS) };
+}
+
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved) {
-      const units = Array.isArray(saved.units) ? saved.units.slice(0, MAX_UNITS) : [];
+      const units = (Array.isArray(saved.units) ? saved.units.slice(0, MAX_UNITS) : []).map(normalizeSlot);
       while (units.length < MAX_UNITS) units.push(null);
       return { ...DEFAULT_STATE, ...saved, units };
     }
   } catch { /* storage unavailable */ }
-  return { ...DEFAULT_STATE, units: DEFAULT_STATE.units.slice() };
+  return { ...DEFAULT_STATE, units: emptyUnits() };
 }
 
 function saveState() {
@@ -44,9 +55,12 @@ function toast(message) {
 
 let state = loadState();
 let tftSet = null;
-let pickSlot = null;
-const UNIT_PAGE = 28;
-let pickLimit = UNIT_PAGE;
+let pickSlot = null; // board slot the unit picker is filling
+let editSlot = null; // board slot the slot-editor dialog is showing
+let editItemIndex = null; // which of that slot's item boxes the item picker is filling
+const PAGE = 28; // CommunityDragon 503s under a burst of concurrent image requests
+let pickLimit = PAGE;
+let itemPickLimit = PAGE;
 
 let renderQueued = false;
 function scheduleRender() {
@@ -54,7 +68,7 @@ function scheduleRender() {
   renderQueued = true;
   requestAnimationFrame(async () => {
     renderQueued = false;
-    const renderState = { ...state, traitSummary: traitSummary(tftSet, state.units) };
+    const renderState = { ...state, traitSummary: traitSummary(tftSet, state.units.map((u) => u?.id)) };
     await renderTftCard(canvas, renderState, tftSet, { THEMES, TIERS });
     $('#loading').hidden = true;
   });
@@ -66,6 +80,12 @@ function update(patch) {
   renderAll();
 }
 
+function setSlot(i, slot) {
+  const units = state.units.slice();
+  units[i] = slot;
+  update({ units });
+}
+
 function renderAll() {
   renderBoard();
   renderTraits();
@@ -73,6 +93,7 @@ function renderAll() {
   renderThemes();
   syncForm();
   scheduleRender();
+  if (editSlot !== null) renderSlotEditor();
 }
 
 function renderBoard() {
@@ -80,11 +101,14 @@ function renderBoard() {
   $('#board').innerHTML = BOARD_ROWS.map((n) => {
     const html = Array.from({ length: n }, () => {
       const i = slot++;
-      const id = state.units[i];
-      const champ = id ? tftSet.champions.find((c) => c.id === id) : null;
+      const u = state.units[i];
+      const champ = u ? tftSet.champions.find((c) => c.id === u.id) : null;
       const style = champ ? `--cost:${COST_COLORS[champ.cost] || '#c8aa6e'};background-image:url('${champ.icon}')` : '';
+      const badges = champ
+        ? `<span class="hex-stars">${'★'.repeat(u.stars)}</span>${u.items.length ? `<span class="hex-item-count">🧪${u.items.length}</span>` : ''}`
+        : '';
       return `<button type="button" class="hex-slot${champ ? ' filled' : ''}" data-slot="${i}" style="${style}" title="${champ ? champ.name : 'ユニットを追加'}">${
-        champ ? `<span class="hex-remove" data-remove="${i}" title="外す">×</span>` : '<span class="hex-plus">+</span>'
+        champ ? `<span class="hex-remove" data-remove="${i}" title="外す">×</span>${badges}` : '<span class="hex-plus">+</span>'
       }</button>`;
     }).join('');
     return `<div class="hex-row">${html}</div>`;
@@ -92,14 +116,14 @@ function renderBoard() {
 }
 
 function renderTraits() {
-  const traits = traitSummary(tftSet, state.units);
+  const traits = traitSummary(tftSet, state.units.map((u) => u?.id));
   $('#trait-summary').innerHTML = traits.length
     ? traits.map((tr) => `<span class="trait-chip"><img src="${tr.icon}" alt="" loading="lazy">${tr.name} ×${tr.count}</span>`).join('')
     : '<span class="hint">ユニットを2体以上置くと、発動する特性がここに出ます</span>';
 }
 
 function renderSplashOptions() {
-  const placed = state.units.filter(Boolean).map((id) => tftSet.champions.find((c) => c.id === id)).filter(Boolean);
+  const placed = state.units.filter(Boolean).map((u) => tftSet.champions.find((c) => c.id === u.id)).filter(Boolean);
   const sel = $('#splash-unit');
   sel.innerHTML = '<option value="">背景なし</option>'
     + placed.map((c) => `<option value="${c.id}"${c.id === state.splashUnit ? ' selected' : ''}>${c.name}</option>`).join('');
@@ -137,12 +161,11 @@ function populateSelects() {
   $('#division').innerHTML = DIVISIONS.map((d) => `<option value="${d}">${d}</option>`).join('');
 }
 
-// CommunityDragon throttles/503s when dozens of images are requested at once, so the grid is
-// paginated (same technique as the LoL card's summoner-icon picker) instead of rendering every
-// unit's <img> up front.
+// ---------- Unit picker (fills a board slot) ----------
+
 function renderPickerGrid() {
   const q = $('#unit-search').value.trim();
-  const used = new Set(state.units.filter(Boolean));
+  const used = new Set(state.units.filter(Boolean).map((u) => u.id));
   const items = tftSet.champions.filter((c) => !q || c.name.includes(q));
   $('#unit-grid').innerHTML = items.slice(0, pickLimit).map((c) => `
     <button type="button" class="${used.has(c.id) ? 'on' : ''}" data-id="${c.id}" style="--cost:${COST_COLORS[c.cost] || '#c8aa6e'}">
@@ -156,7 +179,7 @@ function renderPickerGrid() {
 
 function openPicker(slot) {
   pickSlot = slot;
-  pickLimit = UNIT_PAGE;
+  pickLimit = PAGE;
   $('#unit-search').value = '';
   renderPickerGrid();
   $('#unit-picker').showModal();
@@ -165,9 +188,160 @@ function openPicker(slot) {
 $('#unit-picker').addEventListener('scroll', () => {
   if (!$('#unit-grid [data-more]')) return;
   if ($('#unit-picker').scrollTop + $('#unit-picker').clientHeight < $('#unit-picker').scrollHeight - 400) return;
-  pickLimit += UNIT_PAGE;
+  pickLimit += PAGE;
   renderPickerGrid();
 });
+$('#unit-search').addEventListener('input', () => {
+  pickLimit = PAGE;
+  renderPickerGrid();
+});
+$('#unit-picker-close').addEventListener('click', () => $('#unit-picker').close());
+$('#unit-picker').addEventListener('click', (e) => {
+  if (e.target === $('#unit-picker')) $('#unit-picker').close();
+});
+$('#unit-grid').addEventListener('click', (e) => {
+  if (e.target.closest('[data-more]')) {
+    pickLimit += PAGE;
+    renderPickerGrid();
+    return;
+  }
+  const btn = e.target.closest('button[data-id]');
+  if (!btn || pickSlot === null) return;
+  const id = btn.dataset.id;
+  const units = state.units.slice();
+  const existing = units.findIndex((u) => u?.id === id);
+  if (existing !== -1) units[existing] = null;
+  units[pickSlot] = { id, stars: 1, items: [] };
+  update({ units });
+  $('#unit-picker').close();
+});
+
+// ---------- Board interaction: empty hex -> unit picker, filled hex -> slot editor ----------
+
+$('#board').addEventListener('click', (e) => {
+  const removeBtn = e.target.closest('[data-remove]');
+  if (removeBtn) {
+    setSlot(Number(removeBtn.dataset.remove), null);
+    return;
+  }
+  const slotBtn = e.target.closest('[data-slot]');
+  if (!slotBtn) return;
+  const i = Number(slotBtn.dataset.slot);
+  if (slotBtn.classList.contains('filled')) openSlotEditor(i);
+  else openPicker(i);
+});
+
+// ---------- Slot editor: star level + up to 3 items for one placed unit ----------
+
+function renderSlotEditor() {
+  const u = state.units[editSlot];
+  const champ = u && tftSet.champions.find((c) => c.id === u.id);
+  if (!champ) { $('#slot-editor').close(); return; }
+  $('#slot-editor-name').textContent = champ.name;
+  $('#slot-editor-icon').src = champ.icon;
+  for (const b of $('#slot-stars').children) b.classList.toggle('on', Number(b.dataset.star) <= u.stars);
+  $('#slot-items').innerHTML = Array.from({ length: MAX_ITEMS }, (_, i) => {
+    const itemId = u.items[i];
+    const item = itemId && tftSet.items.find((it) => it.id === itemId);
+    return item
+      ? `<button type="button" class="item-slot filled" data-item-index="${i}" title="${item.name}"><img src="${item.icon}" alt=""><span class="item-remove" data-item-remove="${i}">×</span></button>`
+      : `<button type="button" class="item-slot" data-item-index="${i}" title="アイテムを追加"><span class="hex-plus">+</span></button>`;
+  }).join('');
+}
+
+function openSlotEditor(i) {
+  editSlot = i;
+  renderSlotEditor();
+  $('#slot-editor').showModal();
+}
+
+$('#slot-editor-close').addEventListener('click', () => $('#slot-editor').close());
+$('#slot-editor').addEventListener('click', (e) => { if (e.target === $('#slot-editor')) $('#slot-editor').close(); });
+$('#slot-editor').addEventListener('close', () => { editSlot = null; });
+
+$('#slot-stars').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-star]');
+  if (!btn || editSlot === null) return;
+  const u = state.units[editSlot];
+  setSlot(editSlot, { ...u, stars: Number(btn.dataset.star) });
+});
+
+$('#slot-change-unit').addEventListener('click', () => {
+  const slot = editSlot;
+  $('#slot-editor').close();
+  openPicker(slot);
+});
+$('#slot-remove-unit').addEventListener('click', () => {
+  setSlot(editSlot, null);
+  $('#slot-editor').close();
+});
+
+$('#slot-items').addEventListener('click', (e) => {
+  if (editSlot === null) return;
+  const removeBtn = e.target.closest('[data-item-remove]');
+  if (removeBtn) {
+    const u = state.units[editSlot];
+    const itemsArr = u.items.slice();
+    itemsArr.splice(Number(removeBtn.dataset.itemRemove), 1);
+    setSlot(editSlot, { ...u, items: itemsArr });
+    return;
+  }
+  const slotBtn = e.target.closest('[data-item-index]');
+  if (slotBtn) openItemPicker(editSlot, Number(slotBtn.dataset.itemIndex));
+});
+
+// ---------- Item picker (fills one of a unit's item boxes) ----------
+
+function renderItemPickerGrid() {
+  const q = $('#item-search').value.trim();
+  const items = tftSet.items.filter((it) => !q || it.name.includes(q));
+  $('#item-grid').innerHTML = items.slice(0, itemPickLimit).map((it) => `
+    <button type="button" data-id="${it.id}">
+      <img loading="lazy" src="${it.icon}" alt="">
+      <span>${it.name}</span>
+    </button>`).join('')
+    + (items.length > itemPickLimit ? `<button type="button" class="picker-more" data-more>他 ${items.length - itemPickLimit} 件を表示</button>` : '')
+    || '<p class="picker-empty">見つかりません</p>';
+}
+
+function openItemPicker(slot, itemIndex) {
+  editSlot = slot;
+  editItemIndex = itemIndex;
+  itemPickLimit = PAGE;
+  $('#item-search').value = '';
+  renderItemPickerGrid();
+  $('#item-picker').showModal();
+}
+
+$('#item-picker').addEventListener('scroll', () => {
+  if (!$('#item-grid [data-more]')) return;
+  if ($('#item-picker').scrollTop + $('#item-picker').clientHeight < $('#item-picker').scrollHeight - 400) return;
+  itemPickLimit += PAGE;
+  renderItemPickerGrid();
+});
+$('#item-search').addEventListener('input', () => {
+  itemPickLimit = PAGE;
+  renderItemPickerGrid();
+});
+$('#item-picker-close').addEventListener('click', () => $('#item-picker').close());
+$('#item-picker').addEventListener('click', (e) => { if (e.target === $('#item-picker')) $('#item-picker').close(); });
+$('#item-grid').addEventListener('click', (e) => {
+  if (e.target.closest('[data-more]')) {
+    itemPickLimit += PAGE;
+    renderItemPickerGrid();
+    return;
+  }
+  const btn = e.target.closest('button[data-id]');
+  if (!btn || editSlot === null || editItemIndex === null) return;
+  const u = state.units[editSlot];
+  const itemsArr = u.items.slice();
+  itemsArr[editItemIndex] = btn.dataset.id;
+  setSlot(editSlot, { ...u, items: itemsArr.slice(0, MAX_ITEMS) });
+  // The slot editor stayed open underneath; setSlot's renderAll() already refreshed it.
+  $('#item-picker').close();
+});
+
+// ---------- Everything else ----------
 
 async function init() {
   populateSelects();
@@ -178,43 +352,6 @@ async function init() {
 
 form.addEventListener('input', (e) => {
   if (e.target.matches('[name]')) update({ [e.target.name]: e.target.value });
-});
-
-$('#board').addEventListener('click', (e) => {
-  const removeBtn = e.target.closest('[data-remove]');
-  if (removeBtn) {
-    const units = state.units.slice();
-    units[Number(removeBtn.dataset.remove)] = null;
-    update({ units });
-    return;
-  }
-  const slotBtn = e.target.closest('[data-slot]');
-  if (slotBtn) openPicker(Number(slotBtn.dataset.slot));
-});
-
-$('#unit-search').addEventListener('input', () => {
-  pickLimit = UNIT_PAGE;
-  renderPickerGrid();
-});
-$('#unit-picker-close').addEventListener('click', () => $('#unit-picker').close());
-$('#unit-picker').addEventListener('click', (e) => {
-  if (e.target === $('#unit-picker')) $('#unit-picker').close();
-});
-$('#unit-grid').addEventListener('click', (e) => {
-  if (e.target.closest('[data-more]')) {
-    pickLimit += UNIT_PAGE;
-    renderPickerGrid();
-    return;
-  }
-  const btn = e.target.closest('button[data-id]');
-  if (!btn || pickSlot === null) return;
-  const id = btn.dataset.id;
-  const units = state.units.slice();
-  const existing = units.indexOf(id);
-  if (existing !== -1) units[existing] = null;
-  units[pickSlot] = id;
-  update({ units });
-  $('#unit-picker').close();
 });
 
 $('#themes').addEventListener('click', (e) => {
@@ -248,7 +385,7 @@ function fileToDataUrl(file) {
 
 $('#btn-reset').addEventListener('click', () => {
   if (!confirm('入力内容をすべてリセットします。よろしいですか？')) return;
-  update({ ...DEFAULT_STATE, units: DEFAULT_STATE.units.slice() });
+  update({ ...DEFAULT_STATE, units: emptyUnits() });
 });
 
 $('#btn-download').addEventListener('click', () => {

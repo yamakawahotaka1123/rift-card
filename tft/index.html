@@ -46,10 +46,45 @@
     }
     .trait-chip img { width: 18px; height: 18px; }
     .set-label { text-align: center; font-size: 11px; color: var(--muted); margin: -4px 0 4px; }
-    dialog#unit-picker {
+    dialog#unit-picker, dialog#item-picker {
       width: min(760px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: 0;
       border: 1px solid var(--gold); border-radius: 12px; background: var(--bg2); color: var(--text);
     }
+    .hex-stars {
+      position: absolute; top: -2px; left: 50%; transform: translateX(-50%);
+      font-size: 10px; color: #ffd54a; text-shadow: 0 1px 2px rgba(0,0,0,.8); letter-spacing: -1px;
+    }
+    .hex-item-count {
+      position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+      font-size: 10px; background: rgba(0,0,0,.6); border-radius: 8px; padding: 0 5px; color: #fff;
+    }
+    dialog#slot-editor {
+      width: min(380px, calc(100vw - 32px)); padding: 16px;
+      border: 1px solid var(--gold); border-radius: 12px; background: var(--bg2); color: var(--text);
+    }
+    .slot-editor-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .slot-editor-head img { width: 44px; height: 44px; border-radius: 8px; }
+    .slot-editor-head strong { font-size: 15px; }
+    .slot-editor-head .btn { margin-left: auto; }
+    #slot-stars { display: flex; gap: 8px; margin-bottom: 16px; }
+    #slot-stars button {
+      flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2);
+      color: var(--muted); font-weight: 700; cursor: pointer;
+    }
+    #slot-stars button.on { border-color: #ffd54a; color: #ffd54a; background: rgba(255,213,74,.12); }
+    #slot-items { display: flex; gap: 8px; margin-bottom: 16px; }
+    .item-slot {
+      position: relative; width: 64px; height: 64px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--panel2); cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted);
+    }
+    .item-slot img { width: 100%; height: 100%; border-radius: 10px; object-fit: cover; }
+    .item-slot.filled { border-color: var(--gold); }
+    .item-remove {
+      position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; line-height: 18px; font-size: 12px;
+      background: rgba(0,0,0,.75); border-radius: 50%; color: #fff;
+    }
+    .slot-editor-actions { display: flex; gap: 8px; }
+    .slot-editor-actions .btn { flex: 1; }
   </style>
 </head>
 <body>
@@ -116,9 +151,22 @@
       <fieldset>
         <legend><span>好きな構成</span> <small>最大9体</small></legend>
         <p class="hint" id="set-label"></p>
+        <div class="row">
+          <label class="field small"><span>目指すレベル</span>
+            <input name="compLevel" maxlength="4" inputmode="numeric" placeholder="例：8">
+          </label>
+          <label class="field grow"><span>難易度</span>
+            <select name="compDifficulty">
+              <option value="">指定なし</option>
+              <option value="簡単">簡単</option>
+              <option value="普通">普通</option>
+              <option value="難しい">難しい</option>
+            </select>
+          </label>
+        </div>
         <div class="hex-board-wrap" id="board"></div>
         <div class="trait-row" id="trait-summary"></div>
-        <p class="hint">ハチの巣のマスをタップしてユニットを選びます。入れた後にもう一度タップすると外せます。</p>
+        <p class="hint">ハチの巣の空きマスをタップしてユニットを選びます。配置済みのマスをタップすると、星レベルとアイテムを編集できます。</p>
       </fieldset>
 
       <fieldset>
@@ -213,6 +261,34 @@
       <button type="button" class="btn ghost small" id="unit-picker-close">閉じる</button>
     </div>
     <div class="picker-grid" id="unit-grid"></div>
+  </dialog>
+
+  <dialog id="slot-editor">
+    <div class="slot-editor-head">
+      <img id="slot-editor-icon" alt="">
+      <strong id="slot-editor-name"></strong>
+      <button type="button" class="btn ghost small" id="slot-editor-close">閉じる</button>
+    </div>
+    <p class="hint">星レベル</p>
+    <div id="slot-stars">
+      <button type="button" data-star="1">★1</button>
+      <button type="button" data-star="2">★2</button>
+      <button type="button" data-star="3">★3</button>
+    </div>
+    <p class="hint">持たせるアイテム（最大3）</p>
+    <div id="slot-items"></div>
+    <div class="slot-editor-actions">
+      <button type="button" class="btn ghost" id="slot-change-unit">ユニットを変更</button>
+      <button type="button" class="btn ghost" id="slot-remove-unit">外す</button>
+    </div>
+  </dialog>
+
+  <dialog id="item-picker">
+    <div class="picker-head">
+      <input type="search" id="item-search" placeholder="アイテム名で検索">
+      <button type="button" class="btn ghost small" id="item-picker-close">閉じる</button>
+    </div>
+    <div class="picker-grid" id="item-grid"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

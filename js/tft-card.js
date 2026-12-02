@@ -117,17 +117,25 @@ export function boardSlots(centerX, topY, rows) {
 export async function renderTftCard(canvas, state, set, { THEMES, TIERS }) {
   const theme = THEMES.find((t) => t.id === state.theme) || THEMES[0];
   const tier = TIERS.find((t) => t.id === state.tier) || TIERS[0];
-  // state.units is a fixed-length, slot-aligned array (nulls for empty slots) so board position is stable.
-  const units = state.units.map((id) => (id ? set.champions.find((c) => c.id === id) : null));
+  // state.units is a fixed-length, slot-aligned array (nulls for empty slots) so board position is
+  // stable; each filled slot is { id, stars, items } — merge in the champion's static data here.
+  const units = state.units.map((u) => {
+    if (!u) return null;
+    const champ = set.champions.find((c) => c.id === u.id);
+    return champ ? { ...champ, stars: u.stars || 1, items: u.items || [] } : null;
+  });
   const traits = state.traitSummary || [];
+  const itemIds = [...new Set(units.flatMap((u) => u?.items || []))];
+  const itemById = new Map(itemIds.map((id) => [id, set.items?.find((i) => i.id === id)]));
 
   const splashUnit = state.splashUnit ? set.champions.find((c) => c.id === state.splashUnit) : null;
-  const [icon, splash, unitIcons, traitIcons] = await Promise.all([
+  const [icon, splash, unitIcons, traitIcons, itemIcons] = await Promise.all([
     loadImage(state.iconUpload),
     loadImage(state.bgUpload || splashUnit?.splash),
     Promise.all(units.map((u) => loadImage(u?.icon))),
     Promise.all(traits.map((tr) => loadImage(tr.icon))),
-    ensureFonts([state.name, state.hours, state.discord, state.x, state.twitch, state.youtube, state.comment, ...units.map((u) => u?.name)]),
+    Promise.all(itemIds.map((id) => loadImage(itemById.get(id)?.icon))).then((imgs) => new Map(itemIds.map((id, i) => [id, imgs[i]]))),
+    ensureFonts([state.name, state.hours, state.discord, state.x, state.twitch, state.youtube, state.comment, state.compLevel, ...units.map((u) => u?.name)]),
   ]);
 
   const off = document.createElement('canvas');
@@ -297,6 +305,14 @@ export async function renderTftCard(canvas, state, set, { THEMES, TIERS }) {
   ctx.letterSpacing = '3px';
   ctx.fillText('FAVORITE COMP', boardCx - 188, boardTopY - 70);
   ctx.letterSpacing = '0px';
+  const tagBits = [];
+  if (state.compLevel) tagBits.push(`Lv.${state.compLevel} を目指す`);
+  if (state.compDifficulty) tagBits.push(`難易度: ${state.compDifficulty}`);
+  if (tagBits.length) {
+    ctx.font = `500 14px ${FONT_JP}`;
+    ctx.fillStyle = theme.sub;
+    ctx.fillText(tagBits.join('　・　'), boardCx - 188, boardTopY - 48);
+  }
   slots.forEach((slot, i) => {
     const champ = units[i];
     hexPath(ctx, slot.x, slot.y, HEX_R);
@@ -315,6 +331,40 @@ export async function renderTftCard(canvas, state, set, { THEMES, TIERS }) {
     ctx.strokeStyle = champ ? (COST_COLORS[champ.cost] || theme.accent) : hexToRgba(theme.accent, 0.25);
     ctx.lineWidth = champ ? 3 : 1.5;
     ctx.stroke();
+
+    if (champ) {
+      // Star level, as gold ★ glyphs above the hex.
+      ctx.font = `700 13px ${FONT_EN}`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = champ.stars >= 3 ? '#ffd54a' : champ.stars >= 2 ? '#e4e4e4' : hexToRgba(theme.text, 0.6);
+      ctx.fillText('★'.repeat(Math.min(3, champ.stars || 1)), slot.x, slot.y - HEX_R - 6);
+
+      // Up to 3 held items, as small circles tucked under the hex's bottom edge.
+      const items = (champ.items || []).slice(0, 3);
+      if (items.length) {
+        const isz = 20, igap = 2;
+        const totalW = items.length * isz + (items.length - 1) * igap;
+        let ix2 = slot.x - totalW / 2;
+        const iy2 = slot.y + HEX_R - 8;
+        for (const itemId of items) {
+          const img = itemIcons.get(itemId);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(ix2 + isz / 2, iy2 + isz / 2, isz / 2, 0, Math.PI * 2);
+          ctx.fillStyle = theme.bg1;
+          ctx.fill();
+          ctx.clip();
+          if (img) ctx.drawImage(img, ix2, iy2, isz, isz);
+          ctx.restore();
+          ctx.beginPath();
+          ctx.arc(ix2 + isz / 2, iy2 + isz / 2, isz / 2, 0, Math.PI * 2);
+          ctx.strokeStyle = theme.accent;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ix2 += isz + igap;
+        }
+      }
+    }
   });
 
   // Trait synergy row
