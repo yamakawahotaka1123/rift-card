@@ -3,9 +3,6 @@
 // full CommunityDragon TFT dump is ~25MB and covers every past set. Re-run the extraction
 // script each time a new TFT set drops.
 export const MAX_UNITS = 9;
-// Two staggered rows so the board reads as a compact honeycomb cluster rather than a mostly
-// empty 28-slot board — this widget is for showing off a favorite comp, not exact tile placement.
-export const BOARD_ROWS = [5, 4];
 
 let _cache = null;
 export async function loadTftSet() {

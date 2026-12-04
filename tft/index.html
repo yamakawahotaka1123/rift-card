@@ -22,20 +22,18 @@
   <link rel="stylesheet" href="/css/style.css">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2105839437802724" crossorigin="anonymous"></script>
   <style>
-    .hex-board-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0; }
-    .hex-row { display: flex; gap: 10px; }
-    .hex-row + .hex-row { margin-top: -22px; }
-    .hex-slot {
-      position: relative; width: 78px; height: 78px; flex: none;
-      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    .board-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 10px 0; }
+    .unit-slot {
+      position: relative; width: 72px; height: 72px; flex: none;
+      border-radius: 14px;
       background: #061019 center/cover no-repeat;
       border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
       color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line);
     }
-    .hex-slot.filled { box-shadow: inset 0 0 0 3px var(--cost, var(--gold)); }
-    .hex-slot:hover { box-shadow: inset 0 0 0 2.5px var(--gold); }
-    .hex-plus { font-size: 26px; line-height: 1; }
-    .hex-remove {
+    .unit-slot.filled { box-shadow: inset 0 0 0 3px var(--cost, var(--gold)); }
+    .unit-slot:hover { box-shadow: inset 0 0 0 2.5px var(--gold); }
+    .slot-plus { font-size: 26px; line-height: 1; }
+    .slot-remove {
       position: absolute; top: 1px; right: 5px; font-size: 12px; width: 17px; height: 17px; line-height: 17px;
       background: rgba(0,0,0,.6); border-radius: 50%; color: #fff;
     }
@@ -50,11 +48,11 @@
       width: min(760px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: 0;
       border: 1px solid var(--gold); border-radius: 12px; background: var(--bg2); color: var(--text);
     }
-    .hex-stars {
+    .slot-stars {
       position: absolute; top: -2px; left: 50%; transform: translateX(-50%);
       font-size: 10px; color: #ffd54a; text-shadow: 0 1px 2px rgba(0,0,0,.8); letter-spacing: -1px;
     }
-    .hex-item-count {
+    .slot-item-count {
       position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
       font-size: 10px; background: rgba(0,0,0,.6); border-radius: 8px; padding: 0 5px; color: #fff;
     }
@@ -164,9 +162,9 @@
             </select>
           </label>
         </div>
-        <div class="hex-board-wrap" id="board"></div>
+        <div class="board-wrap" id="board"></div>
         <div class="trait-row" id="trait-summary"></div>
-        <p class="hint">ハチの巣の空きマスをタップしてユニットを選びます。配置済みのマスをタップすると、星レベルとアイテムを編集できます。</p>
+        <p class="hint">空きマスをタップしてユニットを選びます。配置済みのマスをタップすると、星レベルとアイテムを編集できます。</p>
       </fieldset>
 
       <fieldset>
@@ -244,7 +242,7 @@
   <article class="guide">
     <section>
       <h2>TFTサモナーカードとは？</h2>
-      <p>TFT（Teamfight Tactics）のランクと、好きな構成（推しユニット）をまとめた自己紹介カードです。Xのフレンド募集やDiscordサーバーの自己紹介チャンネルで使えます。好きなユニットをハチの巣のマスに並べると、発動する特性（シナジー）も自動で表示されます。</p>
+      <p>TFT（Teamfight Tactics）のランクと、好きな構成（推しユニット）をまとめた自己紹介カードです。Xのフレンド募集やDiscordサーバーの自己紹介チャンネルで使えます。好きなユニットをマスに並べると、発動する特性（シナジー）も自動で表示されます。</p>
       <p>LoL向けのサモナーカードは<a href="/card/">こちら</a>から作れます。</p>
     </section>
   </article>

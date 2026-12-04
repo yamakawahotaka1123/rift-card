@@ -1,6 +1,6 @@
 import { DIVISIONS, THEMES, TIERS, availableThemes } from './data.js';
 import { COST_COLORS, renderTftCard } from './tft-card.js';
-import { BOARD_ROWS, MAX_UNITS, loadTftSet, traitSummary } from './tft-data.js';
+import { MAX_UNITS, loadTftSet, traitSummary } from './tft-data.js';
 
 const STORAGE_KEY = 'tftcard:v2';
 const $ = (sel) => document.querySelector(sel);
@@ -97,21 +97,15 @@ function renderAll() {
 }
 
 function renderBoard() {
-  let slot = 0;
-  $('#board').innerHTML = BOARD_ROWS.map((n) => {
-    const html = Array.from({ length: n }, () => {
-      const i = slot++;
-      const u = state.units[i];
-      const champ = u ? tftSet.champions.find((c) => c.id === u.id) : null;
-      const style = champ ? `--cost:${COST_COLORS[champ.cost] || '#c8aa6e'};background-image:url('${champ.icon}')` : '';
-      const badges = champ
-        ? `<span class="hex-stars">${'★'.repeat(u.stars)}</span>${u.items.length ? `<span class="hex-item-count">🧪${u.items.length}</span>` : ''}`
-        : '';
-      return `<button type="button" class="hex-slot${champ ? ' filled' : ''}" data-slot="${i}" style="${style}" title="${champ ? champ.name : 'ユニットを追加'}">${
-        champ ? `<span class="hex-remove" data-remove="${i}" title="外す">×</span>${badges}` : '<span class="hex-plus">+</span>'
-      }</button>`;
-    }).join('');
-    return `<div class="hex-row">${html}</div>`;
+  $('#board').innerHTML = state.units.map((u, i) => {
+    const champ = u ? tftSet.champions.find((c) => c.id === u.id) : null;
+    const style = champ ? `--cost:${COST_COLORS[champ.cost] || '#c8aa6e'};background-image:url('${champ.icon}')` : '';
+    const badges = champ
+      ? `<span class="slot-stars">${'★'.repeat(u.stars)}</span>${u.items.length ? `<span class="slot-item-count">🧪${u.items.length}</span>` : ''}`
+      : '';
+    return `<button type="button" class="unit-slot${champ ? ' filled' : ''}" data-slot="${i}" style="${style}" title="${champ ? champ.name : 'ユニットを追加'}">${
+      champ ? `<span class="slot-remove" data-remove="${i}" title="外す">×</span>${badges}` : '<span class="slot-plus">+</span>'
+    }</button>`;
   }).join('');
 }
 
@@ -245,7 +239,7 @@ function renderSlotEditor() {
     const item = itemId && tftSet.items.find((it) => it.id === itemId);
     return item
       ? `<button type="button" class="item-slot filled" data-item-index="${i}" title="${item.name}"><img src="${item.icon}" alt=""><span class="item-remove" data-item-remove="${i}">×</span></button>`
-      : `<button type="button" class="item-slot" data-item-index="${i}" title="アイテムを追加"><span class="hex-plus">+</span></button>`;
+      : `<button type="button" class="item-slot" data-item-index="${i}" title="アイテムを追加"><span class="slot-plus">+</span></button>`;
   }).join('');
 }
 

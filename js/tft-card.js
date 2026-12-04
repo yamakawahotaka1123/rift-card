@@ -99,18 +99,24 @@ export async function ensureFonts(texts) {
   ]);
 }
 
-// Board layout: two staggered rows (5 then 4) centered on the same x, which makes row 2
-// automatically nest between row 1's hexes — a compact honeycomb rather than the full 28-slot board.
-const HEX_R = 42;
-const COL_GAP = 94;
-const ROW_GAP = 78;
-export function boardSlots(centerX, topY, rows) {
+// Board layout: a flat row of rounded-square slots that wraps after PER_ROW, centered — not a
+// tactical hex board (this widget shows off a favorite comp, not exact tile placement).
+const SLOT_SIZE = 72;
+const SLOT_GAP = 16;
+const ROW_GAP = 20;
+const PER_ROW = 5;
+export function boardSlots(centerX, topY, count, perRow = PER_ROW) {
   const slots = [];
-  rows.forEach((n, r) => {
-    const y = topY + r * ROW_GAP;
-    const startX = centerX - ((n - 1) * COL_GAP) / 2;
-    for (let i = 0; i < n; i++) slots.push({ x: startX + i * COL_GAP, y, row: r, col: i });
-  });
+  let i = 0, row = 0;
+  while (i < count) {
+    const n = Math.min(perRow, count - i);
+    const y = topY + row * (SLOT_SIZE + ROW_GAP);
+    const rowW = n * SLOT_SIZE + (n - 1) * SLOT_GAP;
+    const startX = centerX - rowW / 2 + SLOT_SIZE / 2;
+    for (let c = 0; c < n; c++) slots.push({ x: startX + c * (SLOT_SIZE + SLOT_GAP), y, row, col: c });
+    i += n;
+    row++;
+  }
   return slots;
 }
 
@@ -298,7 +304,7 @@ export async function renderTftCard(canvas, state, set, { THEMES, TIERS }) {
 
   // Favorite comp board
   const boardCx = 600, boardTopY = 300;
-  const slots = boardSlots(boardCx, boardTopY, [5, 4]);
+  const slots = boardSlots(boardCx, boardTopY, units.length);
   ctx.textAlign = 'left';
   ctx.font = `700 15px ${FONT_EN}`;
   ctx.fillStyle = theme.accent;
@@ -315,37 +321,38 @@ export async function renderTftCard(canvas, state, set, { THEMES, TIERS }) {
   }
   slots.forEach((slot, i) => {
     const champ = units[i];
-    hexPath(ctx, slot.x, slot.y, HEX_R);
+    const sx = slot.x - SLOT_SIZE / 2, sy = slot.y - SLOT_SIZE / 2;
+    roundRect(ctx, sx, sy, SLOT_SIZE, SLOT_SIZE, 14);
     ctx.fillStyle = theme.panel;
     ctx.fill();
     if (champ && unitIcons[i]) {
       ctx.save();
-      hexPath(ctx, slot.x, slot.y, HEX_R - 2);
+      roundRect(ctx, sx + 2, sy + 2, SLOT_SIZE - 4, SLOT_SIZE - 4, 12);
       ctx.clip();
       const img = unitIcons[i];
-      const s = Math.max((HEX_R * 2) / img.width, (HEX_R * 2) / img.height);
+      const s = Math.max(SLOT_SIZE / img.width, SLOT_SIZE / img.height);
       ctx.drawImage(img, slot.x - (img.width * s) / 2, slot.y - (img.height * s) / 2, img.width * s, img.height * s);
       ctx.restore();
     }
-    hexPath(ctx, slot.x, slot.y, HEX_R);
+    roundRect(ctx, sx, sy, SLOT_SIZE, SLOT_SIZE, 14);
     ctx.strokeStyle = champ ? (COST_COLORS[champ.cost] || theme.accent) : hexToRgba(theme.accent, 0.25);
     ctx.lineWidth = champ ? 3 : 1.5;
     ctx.stroke();
 
     if (champ) {
-      // Star level, as gold ★ glyphs above the hex.
+      // Star level, as gold ★ glyphs above the slot.
       ctx.font = `700 13px ${FONT_EN}`;
       ctx.textAlign = 'center';
       ctx.fillStyle = champ.stars >= 3 ? '#ffd54a' : champ.stars >= 2 ? '#e4e4e4' : hexToRgba(theme.text, 0.6);
-      ctx.fillText('★'.repeat(Math.min(3, champ.stars || 1)), slot.x, slot.y - HEX_R - 6);
+      ctx.fillText('★'.repeat(Math.min(3, champ.stars || 1)), slot.x, sy - 8);
 
-      // Up to 3 held items, as small circles tucked under the hex's bottom edge.
+      // Up to 3 held items, as small circles tucked under the slot's bottom edge.
       const items = (champ.items || []).slice(0, 3);
       if (items.length) {
         const isz = 20, igap = 2;
         const totalW = items.length * isz + (items.length - 1) * igap;
         let ix2 = slot.x - totalW / 2;
-        const iy2 = slot.y + HEX_R - 8;
+        const iy2 = sy + SLOT_SIZE - 10;
         for (const itemId of items) {
           const img = itemIcons.get(itemId);
           ctx.save();
@@ -369,7 +376,8 @@ export async function renderTftCard(canvas, state, set, { THEMES, TIERS }) {
 
   // Trait synergy row
   if (traits.length) {
-    const ty = boardTopY + ROW_GAP + HEX_R + 46;
+    const maxY = Math.max(...slots.map((s) => s.y));
+    const ty = maxY + SLOT_SIZE / 2 + 46;
     let tx = boardCx - (traits.length * 86) / 2;
     traits.forEach((tr, i) => {
       const img = traitIcons[i];
